@@ -80,8 +80,17 @@ struct PopoverView: View {
             bucket: service.usage?.sevenDay
         )
 
-        if let opus = service.usage?.sevenDayOpus,
-           opus.utilization != nil {
+        let scopedLimits = service.usage?.modelScopedLimits ?? []
+        if !scopedLimits.isEmpty {
+            Divider()
+            Text("Per-Model (7 day)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            ForEach(scopedLimits) { limit in
+                ScopedLimitRow(limit: limit)
+            }
+        } else if let opus = service.usage?.sevenDayOpus,
+                  opus.utilization != nil {
             Divider()
             Text("Per-Model (7 day)")
                 .font(.subheadline)
@@ -314,6 +323,45 @@ private struct UsageBucketRow: View {
     private var percentageText: String {
         guard let pct = bucket?.utilization else { return "—" }
         return "\(Int(round(pct)))%"
+    }
+}
+
+private struct ScopedLimitRow: View {
+    let limit: UsageLimitEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(limit.scope?.model?.displayName ?? "Model")
+                    .font(.subheadline)
+                Spacer()
+                Text(percentageText)
+                    .font(.subheadline)
+                    .monospacedDigit()
+            }
+            ProgressView(value: min((limit.percent ?? 0) / 100.0, 1.0), total: 1.0)
+                .tint(barColor)
+            if let resetDate = limit.resetsAtDate {
+                Text("Resets \(resetDate, style: .relative)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var percentageText: String {
+        guard let pct = limit.percent else { return "—" }
+        return "\(Int(round(pct)))%"
+    }
+
+    // Trust the API's severity when present; fall back to percent thresholds.
+    private var barColor: Color {
+        switch limit.severity {
+        case "critical": return .red
+        case "warning": return .yellow
+        case "normal": return colorForPct((limit.percent ?? 0) / 100.0)
+        default: return colorForPct((limit.percent ?? 0) / 100.0)
+        }
     }
 }
 

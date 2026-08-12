@@ -6,6 +6,7 @@ struct UsageResponse: Codable {
     let sevenDayOpus: UsageBucket?
     let sevenDaySonnet: UsageBucket?
     let extraUsage: ExtraUsage?
+    let limits: [UsageLimitEntry]?
 
     enum CodingKeys: String, CodingKey {
         case fiveHour = "five_hour"
@@ -13,6 +14,14 @@ struct UsageResponse: Codable {
         case sevenDayOpus = "seven_day_opus"
         case sevenDaySonnet = "seven_day_sonnet"
         case extraUsage = "extra_usage"
+        case limits
+    }
+
+    /// Model-scoped weekly limits (e.g. Fable) from the newer `limits` array.
+    /// The legacy `seven_day_opus`/`seven_day_sonnet` buckets are null for
+    /// current plans; this is where per-model data lives now.
+    var modelScopedLimits: [UsageLimitEntry] {
+        (limits ?? []).filter { $0.scope?.model?.displayName != nil }
     }
 
     func reconciled(with previous: UsageResponse?, now: Date = Date()) -> UsageResponse {
@@ -37,8 +46,48 @@ struct UsageResponse: Codable {
                 resetInterval: 7 * 24 * 60 * 60,
                 now: now
             ),
-            extraUsage: extraUsage
+            extraUsage: extraUsage,
+            limits: limits
         )
+    }
+}
+
+struct UsageLimitEntry: Codable, Identifiable {
+    let kind: String?
+    let group: String?
+    let percent: Double?
+    let severity: String?
+    let resetsAt: String?
+    let scope: LimitScope?
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case group
+        case percent
+        case severity
+        case resetsAt = "resets_at"
+        case scope
+    }
+
+    var id: String { "\(kind ?? "?"):\(scope?.model?.displayName ?? scope?.surface ?? "global")" }
+
+    var resetsAtDate: Date? {
+        UsageBucket.parseResetDate(from: resetsAt)
+    }
+
+    struct LimitScope: Codable {
+        let model: ScopedModel?
+        let surface: String?
+
+        struct ScopedModel: Codable {
+            let id: String?
+            let displayName: String?
+
+            enum CodingKeys: String, CodingKey {
+                case id
+                case displayName = "display_name"
+            }
+        }
     }
 }
 
@@ -71,7 +120,7 @@ struct UsageBucket: Codable {
         )
     }
 
-    private static func parseResetDate(from value: String?) -> Date? {
+    static func parseResetDate(from value: String?) -> Date? {
         guard let value, !value.isEmpty else { return nil }
 
         let isoFormatters: [ISO8601DateFormatter.Options] = [

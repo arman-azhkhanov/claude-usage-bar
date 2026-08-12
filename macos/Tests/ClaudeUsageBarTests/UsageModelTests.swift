@@ -67,7 +67,8 @@ final class UsageModelTests: XCTestCase {
             sevenDay: nil,
             sevenDayOpus: nil,
             sevenDaySonnet: nil,
-            extraUsage: nil
+            extraUsage: nil,
+            limits: nil
         )
     }
 
