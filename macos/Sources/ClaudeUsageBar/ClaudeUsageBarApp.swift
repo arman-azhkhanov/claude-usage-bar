@@ -21,7 +21,7 @@ private struct MenuBarLabel: View {
 
     var body: some View {
         Image(nsImage: service.isAuthenticated
-            ? renderIcon(pct5h: service.pct5h, pct7d: service.pct7d)
+            ? renderIcon(pct5h: service.pct5h, pct7d: service.pct7d, pctFable: service.pctFable)
             : renderUnauthenticatedIcon()
         )
     }
@@ -44,9 +44,7 @@ struct ClaudeUsageBarApp: App {
         MenuBarExtra {
             PopoverView(
                 service: firstService,
-                historyService: firstHistory,
-                notificationService: notificationService,
-                appUpdater: appUpdater
+                notificationService: notificationService
             )
         } label: {
             MenuBarLabel(service: firstService)
@@ -63,9 +61,7 @@ struct ClaudeUsageBarApp: App {
         MenuBarExtra {
             PopoverView(
                 service: secondService,
-                historyService: secondHistory,
-                notificationService: notificationService,
-                appUpdater: appUpdater
+                notificationService: notificationService
             )
         } label: {
             MenuBarLabel(service: secondService)

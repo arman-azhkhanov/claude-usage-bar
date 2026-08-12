@@ -79,6 +79,16 @@ class UsageService: ObservableObject {
     var pct5h: Double { (usage?.fiveHour?.utilization ?? 0) / 100.0 }
     var pct7d: Double { (usage?.sevenDay?.utilization ?? 0) / 100.0 }
     var pctExtra: Double { (usage?.extraUsage?.utilization ?? 0) / 100.0 }
+    /// Fable has no dedicated bucket — its weekly limit arrives inside `limits`,
+    /// scoped to the model. Nil when the plan reports no such limit.
+    var fableLimit: UsageLimitEntry? {
+        let scoped = usage?.modelScopedLimits ?? []
+        return scoped.first {
+            ($0.scope?.model?.displayName ?? "").localizedCaseInsensitiveContains("fable")
+                || ($0.scope?.model?.id ?? "").localizedCaseInsensitiveContains("fable")
+        }
+    }
+    var pctFable: Double? { fableLimit.flatMap(\.percent).map { $0 / 100.0 } }
     var reset5h: Date? { usage?.fiveHour?.resetsAtDate }
     var reset7d: Date? { usage?.sevenDay?.resetsAtDate }
 

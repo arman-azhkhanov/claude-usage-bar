@@ -1,107 +1,135 @@
 import AppKit
 
-private let labelWidth: CGFloat = 14
-private let barWidth: CGFloat = 24
-private let barHeight: CGFloat = 5
-private let rowGap: CGFloat = 3
-private let labelGap: CGFloat = 2
-private let cornerRadius: CGFloat = 2
-private let logoSize: CGFloat = 12
-private let logoGap: CGFloat = 2
-private let barsWidth: CGFloat = labelWidth + labelGap + barWidth + 2
-private let iconWidth: CGFloat = barsWidth
-private let iconHeight: CGFloat = 18
-private let fontSize: CGFloat = 8
+/// The menu bar icon is three concentric rings drawn as "spent share" arcs —
+/// no background track. Each arc starts at 12 o'clock and runs clockwise; the
+/// full circle is the limit, so the swept fraction reads without a second tone.
+///
+/// Order, outside in: Fable weekly, 7-day, 5-hour. The most important limit
+/// gets the longest (most legible) ring; the inner ring degrades first at
+/// this size, which is fine for the least interesting metric.
+private let iconSize: CGFloat = 18
+private let ringStroke: CGFloat = 1
+private let ringGap: CGFloat = 2
+/// Radius of the outer ring's centerline.
+private let outerRingRadius: CGFloat = 8
 
-private struct CachedLabel {
-    let string: NSAttributedString
-    let size: NSSize
+/// Per-ring colors for the popover sample. The menu bar icon itself stays a
+/// monochrome template image so the system can tint it for menu bar state.
+struct RingPalette {
+    let fiveHour: NSColor
+    let sevenDay: NSColor
+    let fable: NSColor
+
+    static let legend = RingPalette(
+        fiveHour: .systemGreen,
+        sevenDay: .systemBlue,
+        fable: .systemOrange
+    )
 }
 
-private let cachedLabels: [String: CachedLabel] = {
-    let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .medium)
-    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
-    var result = [String: CachedLabel]()
-    for label in ["5h", "7d"] {
-        let str = NSAttributedString(string: label, attributes: attrs)
-        result[label] = CachedLabel(string: str, size: str.size())
-    }
-    return result
-}()
-
-private func drawRow(label: String, barX: CGFloat, barY: CGFloat, labelX: CGFloat, drawBarFill: (CGFloat, CGFloat) -> Void) {
-    if let cached = cachedLabels[label] {
-        let labelY = barY + (barHeight - cached.size.height) / 2
-        cached.string.draw(at: NSPoint(x: labelX + labelWidth - cached.size.width, y: labelY))
-    }
-    drawBarFill(barX, barY)
-}
-
-func renderIcon(pct5h: Double, pct7d: Double) -> NSImage {
-    let image = NSImage(size: NSSize(width: iconWidth, height: iconHeight), flipped: true) { _ in
-        let offset: CGFloat = 0
-        let barX = offset + labelWidth + labelGap
-        let topY = (iconHeight - barHeight * 2 - rowGap) / 2
-        let bottomY = topY + barHeight + rowGap
-
-
-        drawRow(label: "5h", barX: barX, barY: topY, labelX: offset) { x, y in
-            drawBar(x: x, y: y, width: barWidth, height: barHeight, cornerRadius: cornerRadius, pct: pct5h)
-        }
-        drawRow(label: "7d", barX: barX, barY: bottomY, labelX: offset) { x, y in
-            drawBar(x: x, y: y, width: barWidth, height: barHeight, cornerRadius: cornerRadius, pct: pct7d)
-        }
+func renderIcon(pct5h: Double, pct7d: Double, pctFable: Double?) -> NSImage {
+    let image = NSImage(size: NSSize(width: iconSize, height: iconSize), flipped: false) { _ in
+        drawRings(
+            center: NSPoint(x: iconSize / 2, y: iconSize / 2),
+            scale: 1,
+            pct5h: pct5h,
+            pct7d: pct7d,
+            pctFable: pctFable,
+            palette: nil
+        )
         return true
     }
     image.isTemplate = true
     return image
 }
 
+/// Signed-out state: a dashed outline of the outer ring.
 func renderUnauthenticatedIcon() -> NSImage {
-    let image = NSImage(size: NSSize(width: iconWidth, height: iconHeight), flipped: true) { _ in
-        let offset: CGFloat = 0
-        let barX = offset + labelWidth + labelGap
-        let topY = (iconHeight - barHeight * 2 - rowGap) / 2
-        let bottomY = topY + barHeight + rowGap
-
-
-        drawRow(label: "5h", barX: barX, barY: topY, labelX: offset) { x, y in
-            drawDashedBar(x: x, y: y, width: barWidth, height: barHeight, cornerRadius: cornerRadius)
-        }
-        drawRow(label: "7d", barX: barX, barY: bottomY, labelX: offset) { x, y in
-            drawDashedBar(x: x, y: y, width: barWidth, height: barHeight, cornerRadius: cornerRadius)
-        }
+    let image = NSImage(size: NSSize(width: iconSize, height: iconSize), flipped: false) { _ in
+        let center = NSPoint(x: iconSize / 2, y: iconSize / 2)
+        let path = NSBezierPath()
+        path.appendArc(withCenter: center, radius: outerRingRadius, startAngle: 0, endAngle: 360)
+        path.lineWidth = ringStroke
+        let dashPattern: [CGFloat] = [2, 2]
+        path.setLineDash(dashPattern, count: 2, phase: 0)
+        NSColor.black.withAlphaComponent(0.7).setStroke()
+        path.stroke()
         return true
     }
     image.isTemplate = true
     return image
 }
 
-// MARK: - Bar drawing
-
-private func drawBar(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, cornerRadius: CGFloat, pct: Double) {
-    let bgRect = NSRect(x: x, y: y, width: width, height: height)
-    let bgPath = NSBezierPath(roundedRect: bgRect, xRadius: cornerRadius, yRadius: cornerRadius)
-    NSColor.black.withAlphaComponent(0.25).setFill()
-    bgPath.fill()
-
-    let clampedPct = max(0, min(1, pct))
-    if clampedPct > 0 {
-        let fillWidth = width * clampedPct
-        let fillRect = NSRect(x: x, y: y, width: fillWidth, height: height)
-        let fillPath = NSBezierPath(roundedRect: fillRect, xRadius: cornerRadius, yRadius: cornerRadius)
-        NSColor.black.setFill()
-        fillPath.fill()
+/// A magnified, colored copy of the menu bar rings for the popover legend.
+func renderRingSample(pct5h: Double, pct7d: Double, pctFable: Double?, scale: CGFloat = 3) -> NSImage {
+    let side = iconSize * scale
+    let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in
+        drawRings(
+            center: NSPoint(x: side / 2, y: side / 2),
+            scale: scale,
+            pct5h: pct5h,
+            pct7d: pct7d,
+            pctFable: pctFable,
+            palette: .legend
+        )
+        return true
     }
+    image.isTemplate = false
+    return image
 }
 
-private func drawDashedBar(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, cornerRadius: CGFloat) {
-    let rect = NSRect(x: x, y: y, width: width, height: height)
-    let path = NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius)
-    NSColor.black.withAlphaComponent(0.25).setStroke()
-    path.lineWidth = 1
-    let dashPattern: [CGFloat] = [2, 2]
-    path.setLineDash(dashPattern, count: 2, phase: 0)
+// MARK: - Ring drawing
+
+private func drawRings(
+    center: NSPoint,
+    scale: CGFloat,
+    pct5h: Double,
+    pct7d: Double,
+    pctFable: Double?,
+    palette: RingPalette?
+) {
+    let stroke = ringStroke * scale
+    let step = (ringStroke + ringGap) * scale
+    let outer = outerRingRadius * scale
+
+    spentArc(
+        center: center, radius: outer, width: stroke,
+        pct: pctFable, color: palette?.fable ?? .black
+    )
+    spentArc(
+        center: center, radius: outer - step, width: stroke,
+        pct: pct7d, color: palette?.sevenDay ?? .black
+    )
+    spentArc(
+        center: center, radius: outer - 2 * step, width: stroke,
+        pct: pct5h, color: palette?.fiveHour ?? .black
+    )
+}
+
+/// Stroke the spent share of a ring, starting at 12 o'clock, clockwise.
+/// A nil pct (limit not reported for this plan) draws nothing.
+private func spentArc(
+    center: NSPoint,
+    radius: CGFloat,
+    width: CGFloat,
+    pct: Double?,
+    color: NSColor
+) {
+    guard let pct, radius > 0 else { return }
+    let clamped = max(0, min(1, pct))
+    guard clamped > 0 else { return }
+
+    let path = NSBezierPath()
+    path.appendArc(
+        withCenter: center,
+        radius: radius,
+        startAngle: 90,
+        endAngle: 90 - 360 * CGFloat(clamped),
+        clockwise: true
+    )
+    path.lineWidth = width
+    path.lineCapStyle = .round
+    color.setStroke()
     path.stroke()
 }
 

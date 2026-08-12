@@ -2,9 +2,7 @@ import SwiftUI
 
 struct PopoverView: View {
     @ObservedObject var service: UsageService
-    @ObservedObject var historyService: UsageHistoryService
     @ObservedObject var notificationService: NotificationService
-    @ObservedObject var appUpdater: AppUpdater
     @AppStorage("setupComplete") private var setupComplete = false
 
     var body: some View {
@@ -70,44 +68,19 @@ struct PopoverView: View {
 
     @ViewBuilder
     private var usageView: some View {
-        UsageBucketRow(
-            label: "5-Hour Window",
-            bucket: service.usage?.fiveHour
-        )
-
-        UsageBucketRow(
-            label: "7-Day Window",
-            bucket: service.usage?.sevenDay
-        )
-
-        let scopedLimits = service.usage?.modelScopedLimits ?? []
-        if !scopedLimits.isEmpty {
-            Divider()
-            Text("Per-Model (7 day)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            ForEach(scopedLimits) { limit in
-                ScopedLimitRow(limit: limit)
+        HStack(alignment: .center, spacing: 14) {
+            Image(nsImage: renderRingSample(
+                pct5h: service.pct5h,
+                pct7d: service.pct7d,
+                pctFable: service.pctFable
+            ))
+            VStack(alignment: .leading, spacing: 6) {
+                legendRow("Fable", ring: "outer", pct: service.pctFable, color: RingPalette.legend.fable)
+                legendRow("7-day", ring: "middle", pct: service.pct7d, color: RingPalette.legend.sevenDay)
+                legendRow("5-hour", ring: "inner", pct: service.pct5h, color: RingPalette.legend.fiveHour)
             }
-        } else if let opus = service.usage?.sevenDayOpus,
-                  opus.utilization != nil {
-            Divider()
-            Text("Per-Model (7 day)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            UsageBucketRow(label: "Opus", bucket: opus)
-            if let sonnet = service.usage?.sevenDaySonnet {
-                UsageBucketRow(label: "Sonnet", bucket: sonnet)
-            }
+            Spacer()
         }
-
-        if let extra = service.usage?.extraUsage, extra.isEnabled {
-            Divider()
-            ExtraUsageRow(extra: extra)
-        }
-
-        Divider()
-        UsageChartView(historyService: historyService)
 
         if let error = service.lastError {
             Divider()
@@ -116,44 +89,36 @@ struct PopoverView: View {
                 .font(.caption)
         }
 
-        if let updaterError = appUpdater.lastError {
-            Divider()
-            Label(updaterError, systemImage: "arrow.triangle.2.circlepath.circle")
-                .foregroundStyle(.red)
-                .font(.caption)
-        }
-
         Divider()
-
-        HStack(spacing: 12) {
-            if let updated = service.lastUpdated {
-                Text("Updated \(updated, style: .relative) ago")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
 
         HStack(spacing: 12) {
             settingsButton
             Spacer()
-            Button("Refresh") {
-                Task { await service.fetchUsage() }
-            }
-            .buttonStyle(.borderless)
-            .font(.caption)
-            if appUpdater.isConfigured {
-                Button("Check for Updates…") {
-                    appUpdater.checkForUpdates()
-                }
-                .buttonStyle(.borderless)
-                .font(.caption)
-                .disabled(!appUpdater.canCheckForUpdates)
-            }
             Button("Quit") { NSApplication.shared.terminate(nil) }
                 .buttonStyle(.borderless)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    /// One legend line, tinted to match its ring. A missing value (no Fable
+    /// limit on this plan) stays secondary so it doesn't read as 0%.
+    private func legendRow(_ name: String, ring: String, pct: Double?, color: NSColor) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(Color(nsColor: color))
+                .frame(width: 7, height: 7)
+            Text(name)
+                .font(.subheadline)
+                .foregroundStyle(Color(nsColor: color))
+            Text(ring)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(pct.map { "\(Int(round($0 * 100)))%" } ?? "n/a")
+                .font(.subheadline)
+                .monospacedDigit()
+                .foregroundStyle(pct == nil ? Color.secondary : Color(nsColor: color))
         }
     }
 
@@ -296,101 +261,6 @@ private struct CodeEntryView: View {
     }
 }
 
-private struct UsageBucketRow: View {
-    let label: String
-    let bucket: UsageBucket?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(label)
-                    .font(.subheadline)
-                Spacer()
-                Text(percentageText)
-                    .font(.subheadline)
-                    .monospacedDigit()
-            }
-            ProgressView(value: (bucket?.utilization ?? 0) / 100.0, total: 1.0)
-                .tint(colorForPct((bucket?.utilization ?? 0) / 100.0))
-            if let resetDate = bucket?.resetsAtDate {
-                Text("Resets \(resetDate, style: .relative)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var percentageText: String {
-        guard let pct = bucket?.utilization else { return "—" }
-        return "\(Int(round(pct)))%"
-    }
-}
-
-private struct ScopedLimitRow: View {
-    let limit: UsageLimitEntry
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(limit.scope?.model?.displayName ?? "Model")
-                    .font(.subheadline)
-                Spacer()
-                Text(percentageText)
-                    .font(.subheadline)
-                    .monospacedDigit()
-            }
-            ProgressView(value: min((limit.percent ?? 0) / 100.0, 1.0), total: 1.0)
-                .tint(barColor)
-            if let resetDate = limit.resetsAtDate {
-                Text("Resets \(resetDate, style: .relative)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var percentageText: String {
-        guard let pct = limit.percent else { return "—" }
-        return "\(Int(round(pct)))%"
-    }
-
-    // Trust the API's severity when present; fall back to percent thresholds.
-    private var barColor: Color {
-        switch limit.severity {
-        case "critical": return .red
-        case "warning": return .yellow
-        case "normal": return colorForPct((limit.percent ?? 0) / 100.0)
-        default: return colorForPct((limit.percent ?? 0) / 100.0)
-        }
-    }
-}
-
-private struct ExtraUsageRow: View {
-    let extra: ExtraUsage
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Extra Usage")
-                .font(.subheadline)
-            if let used = extra.usedCreditsAmount, let limit = extra.monthlyLimitAmount {
-                HStack {
-                    Text("\(ExtraUsage.formatUSD(used)) / \(ExtraUsage.formatUSD(limit))")
-                        .font(.caption)
-                        .monospacedDigit()
-                    Spacer()
-                    if let pct = extra.utilization {
-                        Text("\(Int(round(pct)))%")
-                            .font(.caption)
-                            .monospacedDigit()
-                    }
-                }
-                ProgressView(value: (extra.utilization ?? 0) / 100.0, total: 1.0)
-                    .tint(.blue)
-            }
-        }
-    }
-}
-
 private struct SetupThresholdSlider: View {
     let label: String
     let value: Int
@@ -416,13 +286,5 @@ private struct SetupThresholdSlider: View {
             )
             .controlSize(.small)
         }
-    }
-}
-
-private func colorForPct(_ pct: Double) -> Color {
-    switch pct {
-    case ..<0.60: return .green
-    case 0.60..<0.80: return .yellow
-    default: return .red
     }
 }
