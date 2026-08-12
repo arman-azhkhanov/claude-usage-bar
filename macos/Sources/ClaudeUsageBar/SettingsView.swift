@@ -2,21 +2,28 @@ import SwiftUI
 import ServiceManagement
 
 struct SettingsWindowContent: View {
-    @ObservedObject var service: UsageService
+    /// One entry per account; the first one also drives the shared polling interval.
+    var services: [UsageService]
     @ObservedObject var notificationService: NotificationService
+
+    private var primary: UsageService? { services.first }
 
     var body: some View {
         Form {
             Section("General") {
                 LaunchAtLoginToggle()
 
-                Picker("Polling Interval", selection: Binding(
-                    get: { service.pollingMinutes },
-                    set: { service.updatePollingInterval($0) }
-                )) {
-                    ForEach(UsageService.pollingOptions, id: \.self) { mins in
-                        Text(pollingOptionLabel(for: mins))
-                            .tag(mins)
+                if let primary {
+                    Picker("Polling Interval", selection: Binding(
+                        get: { primary.pollingMinutes },
+                        set: { minutes in
+                            for service in services { service.updatePollingInterval(minutes) }
+                        }
+                    )) {
+                        ForEach(UsageService.pollingOptions, id: \.self) { mins in
+                            Text(pollingOptionLabel(for: mins))
+                                .tag(mins)
+                        }
                     }
                 }
             }
@@ -39,15 +46,8 @@ struct SettingsWindowContent: View {
                 )
             }
 
-            if service.isAuthenticated {
-                Section("Account") {
-                    if let email = service.accountEmail {
-                        Text(email)
-                    }
-                    Button("Sign Out") {
-                        service.signOut()
-                    }
-                }
+            ForEach(services, id: \.account.id) { service in
+                AccountSection(service: service)
             }
         }
         .formStyle(.grouped)
@@ -55,6 +55,40 @@ struct SettingsWindowContent: View {
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             focusSettingsWindow()
+        }
+    }
+}
+
+/// Sign-in / sign-out for one account. Signing in opens claude.ai in the default
+/// browser, which authorises whichever account that browser is already logged in as —
+/// hence the "copy link" escape hatch for pasting into a private window.
+private struct AccountSection: View {
+    @ObservedObject var service: UsageService
+
+    var body: some View {
+        Section("Account \(service.account.slot)") {
+            if service.isAuthenticated {
+                Text(service.accountLabel)
+                Button("Sign Out") {
+                    service.signOut()
+                }
+            } else if service.isAwaitingCode {
+                Text("Waiting for the code — paste it in the menu bar popover.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Cancel") {
+                    service.isAwaitingCode = false
+                }
+            } else {
+                Text("Not signed in")
+                    .foregroundStyle(.secondary)
+                Button("Sign In…") {
+                    service.startOAuthFlow()
+                }
+                Button("Copy Sign-In Link") {
+                    service.copyOAuthURLToClipboard()
+                }
+            }
         }
     }
 }

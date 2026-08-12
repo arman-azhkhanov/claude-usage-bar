@@ -9,7 +9,7 @@ private let cornerRadius: CGFloat = 2
 private let logoSize: CGFloat = 12
 private let logoGap: CGFloat = 2
 private let barsWidth: CGFloat = labelWidth + labelGap + barWidth + 2
-private let iconWidth: CGFloat = logoSize + logoGap + barsWidth
+private let iconWidth: CGFloat = barsWidth
 private let iconHeight: CGFloat = 18
 private let fontSize: CGFloat = 8
 
@@ -39,12 +39,11 @@ private func drawRow(label: String, barX: CGFloat, barY: CGFloat, labelX: CGFloa
 
 func renderIcon(pct5h: Double, pct7d: Double) -> NSImage {
     let image = NSImage(size: NSSize(width: iconWidth, height: iconHeight), flipped: true) { _ in
-        let offset = logoSize + logoGap
+        let offset: CGFloat = 0
         let barX = offset + labelWidth + labelGap
         let topY = (iconHeight - barHeight * 2 - rowGap) / 2
         let bottomY = topY + barHeight + rowGap
 
-        drawClaudeLogo(x: 0, y: (iconHeight - logoSize) / 2, size: logoSize)
 
         drawRow(label: "5h", barX: barX, barY: topY, labelX: offset) { x, y in
             drawBar(x: x, y: y, width: barWidth, height: barHeight, cornerRadius: cornerRadius, pct: pct5h)
@@ -60,12 +59,11 @@ func renderIcon(pct5h: Double, pct7d: Double) -> NSImage {
 
 func renderUnauthenticatedIcon() -> NSImage {
     let image = NSImage(size: NSSize(width: iconWidth, height: iconHeight), flipped: true) { _ in
-        let offset = logoSize + logoGap
+        let offset: CGFloat = 0
         let barX = offset + labelWidth + labelGap
         let topY = (iconHeight - barHeight * 2 - rowGap) / 2
         let bottomY = topY + barHeight + rowGap
 
-        drawClaudeLogo(x: 0, y: (iconHeight - logoSize) / 2, size: logoSize)
 
         drawRow(label: "5h", barX: barX, barY: topY, labelX: offset) { x, y in
             drawDashedBar(x: x, y: y, width: barWidth, height: barHeight, cornerRadius: cornerRadius)

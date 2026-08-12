@@ -61,9 +61,11 @@ class NotificationService: ObservableObject {
     @Published private(set) var threshold7d: Int
     @Published private(set) var thresholdExtra: Int
 
-    private var previousPct5h: Double?
-    private var previousPct7d: Double?
-    private var previousPctExtra: Double?
+    /// Thresholds are shared across accounts, but the "did we already cross it"
+    /// state is per-account — otherwise one account's reading suppresses the other's alert.
+    private var previousPct5h = [String: Double]()
+    private var previousPct7d = [String: Double]()
+    private var previousPctExtra = [String: Double]()
     private let delegate = NotificationDelegate()
 
     init() {
@@ -78,21 +80,21 @@ class NotificationService: ObservableObject {
     func setThreshold5h(_ value: Int) {
         threshold5h = clamp(value)
         UserDefaults.standard.set(threshold5h, forKey: "notificationThreshold5h")
-        previousPct5h = nil
+        previousPct5h.removeAll()
         if threshold5h > 0 { requestPermission() }
     }
 
     func setThreshold7d(_ value: Int) {
         threshold7d = clamp(value)
         UserDefaults.standard.set(threshold7d, forKey: "notificationThreshold7d")
-        previousPct7d = nil
+        previousPct7d.removeAll()
         if threshold7d > 0 { requestPermission() }
     }
 
     func setThresholdExtra(_ value: Int) {
         thresholdExtra = clamp(value)
         UserDefaults.standard.set(thresholdExtra, forKey: "notificationThresholdExtra")
-        previousPctExtra = nil
+        previousPctExtra.removeAll()
         if thresholdExtra > 0 { requestPermission() }
     }
 
@@ -101,19 +103,25 @@ class NotificationService: ObservableObject {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    func checkAndNotify(pct5h: Double, pct7d: Double, pctExtra: Double) {
+    func checkAndNotify(
+        accountID: String,
+        accountLabel: String,
+        pct5h: Double,
+        pct7d: Double,
+        pctExtra: Double
+    ) {
         let current5h = pct5h * 100
         let current7d = pct7d * 100
         let currentExtra = pctExtra * 100
 
-        let prev5h = previousPct5h ?? 0
-        let prev7d = previousPct7d ?? 0
-        let prevExtra = previousPctExtra ?? 0
+        let prev5h = previousPct5h[accountID] ?? 0
+        let prev7d = previousPct7d[accountID] ?? 0
+        let prevExtra = previousPctExtra[accountID] ?? 0
 
         defer {
-            previousPct5h = current5h
-            previousPct7d = current7d
-            previousPctExtra = currentExtra
+            previousPct5h[accountID] = current5h
+            previousPct7d[accountID] = current7d
+            previousPctExtra[accountID] = currentExtra
         }
 
         let alerts = crossedThresholds(
@@ -129,23 +137,34 @@ class NotificationService: ObservableObject {
         )
 
         for alert in alerts {
-            sendNotification(window: alert.window, pct: alert.pct)
+            sendNotification(
+                accountID: accountID,
+                accountLabel: accountLabel,
+                window: alert.window,
+                pct: alert.pct
+            )
         }
     }
 
-    private func sendNotification(window: String, pct: Int) {
+    private func sendNotification(
+        accountID: String,
+        accountLabel: String,
+        window: String,
+        pct: Int
+    ) {
         guard Bundle.main.bundleIdentifier != nil else {
-            print("[Notification] \(window) usage has reached \(pct)% (no bundle – skipped)")
+            print("[Notification] \(accountLabel): \(window) usage has reached \(pct)% (no bundle – skipped)")
             return
         }
 
         let content = UNMutableNotificationContent()
-        content.title = "Claude Usage"
+        content.title = "Claude Usage — \(accountLabel)"
         content.body = "\(window) usage has reached \(pct)%"
         content.sound = .default
 
         let request = UNNotificationRequest(
-            identifier: "usage-\(window)",
+            // Per-account id, otherwise the second account replaces the first one's banner.
+            identifier: "usage-\(accountID)-\(window)",
             content: content,
             trigger: nil
         )

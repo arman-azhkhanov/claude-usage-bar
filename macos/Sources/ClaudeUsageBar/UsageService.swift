@@ -36,7 +36,8 @@ class UsageService: ObservableObject {
     nonisolated static let defaultOAuthScopes = ["user:profile", "user:inference"]
     nonisolated private static let authorizeEndpoint = URL(string: "https://claude.ai/oauth/authorize")!
     nonisolated private static let defaultUsageEndpoint = URL(string: "https://api.anthropic.com/api/oauth/usage")!
-    nonisolated private static let defaultUserinfoEndpoint = URL(string: "https://api.anthropic.com/api/oauth/userinfo")!
+    // /api/oauth/userinfo now 404s; /profile is the live endpoint carrying the email.
+    nonisolated private static let defaultUserinfoEndpoint = URL(string: "https://api.anthropic.com/api/oauth/profile")!
     nonisolated private static let defaultTokenEndpoint = URL(string: "https://platform.claude.com/v1/oauth/token")!
     nonisolated private static let defaultRedirectURI = "https://platform.claude.com/oauth/code/callback"
 
@@ -69,6 +70,12 @@ class UsageService: ObservableObject {
     private var codeVerifier: String?
     private var oauthState: String?
 
+    /// Which login this service instance speaks for.
+    let account: Account
+
+    /// Shown in the popover header and in notification titles.
+    var accountLabel: String { accountEmail ?? account.placeholderLabel }
+
     var pct5h: Double { (usage?.fiveHour?.utilization ?? 0) / 100.0 }
     var pct7d: Double { (usage?.sevenDay?.utilization ?? 0) / 100.0 }
     var pctExtra: Double { (usage?.extraUsage?.utilization ?? 0) / 100.0 }
@@ -82,8 +89,10 @@ class UsageService: ObservableObject {
         tokenEndpoint: URL = UsageService.defaultTokenEndpoint,
         redirectUri: String = UsageService.defaultRedirectURI,
         credentialsStore: StoredCredentialsStore = StoredCredentialsStore(),
-        localProfileLoader: @MainActor @escaping () -> String? = UsageService.loadLocalProfile
+        localProfileLoader: @MainActor @escaping () -> String? = UsageService.loadLocalProfile,
+        account: Account = .first
     ) {
+        self.account = account
         self.session = session
         self.usageEndpoint = usageEndpoint
         self.userinfoEndpoint = userinfoEndpoint
@@ -123,7 +132,8 @@ class UsageService: ObservableObject {
 
     // MARK: - OAuth PKCE Flow
 
-    func startOAuthFlow() {
+    /// Starts a PKCE flow and returns the authorize URL, arming `isAwaitingCode`.
+    private func beginOAuthFlow() -> URL? {
         let verifier = generateCodeVerifier()
         let challenge = generateCodeChallenge(from: verifier)
         let state = generateCodeVerifier() // random state
@@ -143,10 +153,23 @@ class UsageService: ObservableObject {
             URLQueryItem(name: "state", value: state),
         ]
 
-        if let url = components.url {
-            NSWorkspace.shared.open(url)
-            isAwaitingCode = true
-        }
+        guard let url = components.url else { return nil }
+        isAwaitingCode = true
+        return url
+    }
+
+    func startOAuthFlow() {
+        guard let url = beginOAuthFlow() else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    /// The authorize page authorises whichever account the default browser is signed
+    /// into, so adding a second account needs the link pasted into a private window.
+    func copyOAuthURLToClipboard() {
+        guard let url = beginOAuthFlow() else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        lastError = nil
     }
 
     func submitOAuthCode(_ rawCode: String) async {
@@ -289,7 +312,13 @@ class UsageService: ObservableObject {
             lastError = nil
             lastUpdated = Date()
             historyService?.recordDataPoint(pct5h: pct5h, pct7d: pct7d)
-            notificationService?.checkAndNotify(pct5h: pct5h, pct7d: pct7d, pctExtra: pctExtra)
+            notificationService?.checkAndNotify(
+                accountID: account.id,
+                accountLabel: accountLabel,
+                pct5h: pct5h,
+                pct7d: pct7d,
+                pctExtra: pctExtra
+            )
             if currentInterval != baseInterval {
                 currentInterval = baseInterval
                 scheduleTimer()
@@ -319,11 +348,24 @@ class UsageService: ObservableObject {
             return
         }
 
+        // /profile nests identity under "account"; older shapes were flat.
+        if let account = json["account"] as? [String: Any] {
+            if let email = account["email"] as? String, !email.isEmpty {
+                accountEmail = email
+                return
+            }
+            if let name = account["display_name"] as? String, !name.isEmpty {
+                accountEmail = name
+                return
+            }
+        }
+
         if let email = json["email"] as? String, !email.isEmpty {
             accountEmail = email
         } else if let name = json["name"] as? String, !name.isEmpty {
             accountEmail = name
         }
+
     }
 
     /// Try reading the email from Claude Code's local config as a fallback.

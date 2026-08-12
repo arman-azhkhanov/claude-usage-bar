@@ -16,8 +16,14 @@ struct PopoverView: View {
                     onComplete: { setupComplete = true }
                 )
             } else {
-                Text("Claude Usage")
-                    .font(.headline)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Claude Usage")
+                        .font(.headline)
+                    // Two menu bar items look alike, so name the account here.
+                    Text(service.accountLabel)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if !service.isAuthenticated {
                     signInView
                 } else {

@@ -100,13 +100,21 @@ build_app_bundle() {
     echo "==> Bundling SwiftPM resources..."
     ditto "$resource_bundle" "$APP_BUNDLE/Contents/Resources/$(basename "$resource_bundle")"
 
-    echo "==> Compiling Asset Catalog..."
-    actool --compile "$APP_BUNDLE/Contents/Resources" \
-           --platform macosx \
-           --minimum-deployment-target 14.0 \
-           --app-icon AppIcon \
-           --output-partial-info-plist /dev/null \
-           "$PROJECT_DIR/Resources/Assets.xcassets" > /dev/null
+    # actool ships only with full Xcode; fall back to the prebuilt .icns so the
+    # bundle can be built with Command Line Tools alone.
+    if xcrun --find actool >/dev/null 2>&1; then
+        echo "==> Compiling Asset Catalog..."
+        actool --compile "$APP_BUNDLE/Contents/Resources" \
+               --platform macosx \
+               --minimum-deployment-target 14.0 \
+               --app-icon AppIcon \
+               --output-partial-info-plist /dev/null \
+               "$PROJECT_DIR/Resources/Assets.xcassets" > /dev/null
+    else
+        echo "==> actool unavailable - using $APP_ICON_SOURCE..."
+        cp "$APP_ICON_SOURCE" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+        "$PLUTIL" -replace CFBundleIconFile -string "AppIcon" "$APP_BUNDLE/Contents/Info.plist"
+    fi
 
     local sparkle_framework
     sparkle_framework="$(find "$BUILD_DIR" -path '*/Sparkle.framework' -type d | head -n 1 || true)"
