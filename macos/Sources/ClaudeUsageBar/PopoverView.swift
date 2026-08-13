@@ -75,9 +75,24 @@ struct PopoverView: View {
                 pctFable: service.pctFable
             ))
             VStack(alignment: .leading, spacing: 6) {
-                legendRow("Fable", ring: "outer", pct: service.pctFable, color: RingPalette.legend.fable)
-                legendRow("7-day", ring: "middle", pct: service.pct7d, color: RingPalette.legend.sevenDay)
-                legendRow("5-hour", ring: "inner", pct: service.pct5h, color: RingPalette.legend.fiveHour)
+                legendRow(
+                    "Fable", ring: "outer",
+                    pct: service.pctFable,
+                    resets: service.fableLimit?.resetsAtDate,
+                    color: RingPalette.legend.fable
+                )
+                legendRow(
+                    "7-day", ring: "middle",
+                    pct: service.pct7d,
+                    resets: service.reset7d,
+                    color: RingPalette.legend.sevenDay
+                )
+                legendRow(
+                    "5-hour", ring: "inner",
+                    pct: service.pct5h,
+                    resets: service.reset5h,
+                    color: RingPalette.legend.fiveHour
+                )
             }
             Spacer()
         }
@@ -103,22 +118,36 @@ struct PopoverView: View {
 
     /// One legend line, tinted to match its ring. A missing value (no Fable
     /// limit on this plan) stays secondary so it doesn't read as 0%.
-    private func legendRow(_ name: String, ring: String, pct: Double?, color: NSColor) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(Color(nsColor: color))
-                .frame(width: 7, height: 7)
-            Text(name)
-                .font(.subheadline)
-                .foregroundStyle(Color(nsColor: color))
-            Text(ring)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text(pct.map { "\(Int(round($0 * 100)))%" } ?? "n/a")
-                .font(.subheadline)
-                .monospacedDigit()
-                .foregroundStyle(pct == nil ? Color.secondary : Color(nsColor: color))
+    private func legendRow(
+        _ name: String,
+        ring: String,
+        pct: Double?,
+        resets: Date?,
+        color: NSColor
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(Color(nsColor: color))
+                    .frame(width: 7, height: 7)
+                Text(name)
+                    .font(.subheadline)
+                    .foregroundStyle(Color(nsColor: color))
+                Text(ring)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(pct.map { "\(Int(round($0 * 100)))%" } ?? "n/a")
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(pct == nil ? Color.secondary : Color(nsColor: color))
+            }
+            if let resets {
+                Text("Resets \(resets, style: .relative)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 13)
+            }
         }
     }
 
