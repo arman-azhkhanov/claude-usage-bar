@@ -1,37 +1,38 @@
-# Claude Usage Bar — форк с поддержкой двух учёток
+# Claude Usage Bar — fork with two-account support
 
-Личный форк [Blimp-Labs/claude-usage-bar](https://github.com/Blimp-Labs/claude-usage-bar).
-Ветка `feat/multi-account`, базовый коммит `c50f2cb`.
+A personal fork of [Blimp-Labs/claude-usage-bar](https://github.com/Blimp-Labs/claude-usage-bar).
+Branch `feat/multi-account`, based on commit `c50f2cb`.
 
-Апстрим показывает лимиты **одной** учётки Claude. Этот форк показывает **две одновременно** —
-gmail и icloud, — двумя независимыми элементами в строке меню.
+Upstream shows the limits of **one** Claude account. This fork shows **two at once** —
+gmail and icloud — as two independent menu bar items.
 
-![Кольцевой индикатор и поповер с легендой](macos/Resources/demo.png)
+![Ring indicator and legend popover](macos/Resources/demo.png)
 
-Оригинальный `README.md` не тронут, чтобы правки было легко отправлять в апстрим отдельными PR
-(заменён только его скриншот `macos/Resources/demo.png` — старый показывал UI с полосками).
+The original `README.md` is untouched so changes are easy to send upstream as separate PRs
+(only its screenshot `macos/Resources/demo.png` was replaced — the old one showed the bars UI).
 
 ---
 
-## Установка
+## Installation
 
-Нужны Command Line Tools; полный Xcode **не обязателен**.
+Command Line Tools are enough; full Xcode is **not required**.
 
 ```sh
-make app       # собрать .app
-make install   # собрать и положить в /Applications
+make app       # build the .app
+make install   # build and copy into /Applications
 ```
 
-Первая сборка тянет Sparkle (~2 минуты), дальше собирается за пару секунд.
+The first build fetches Sparkle (~2 minutes); after that it rebuilds in a couple of seconds.
 
-Апстримный `build.sh` требовал `actool`, который есть только в полном Xcode. В форке добавлен
-фолбэк: если `actool` не найден, берётся готовый `macos/Resources/AppIcon.icns`. Ради этого
-Xcode ставить не нужно.
+Upstream's `build.sh` required `actool`, which ships only with full Xcode. The fork adds a
+fallback: when `actool` is missing, the prebuilt `macos/Resources/AppIcon.icns` is used instead,
+so Xcode never needs to be installed.
 
-### Обновление
+### Updating
 
-Автообновлений нет намеренно: Sparkle включается только при заданной `SU_FEED_URL`, а локальные
-сборки её не задают — иначе форк перетёрся бы бинарником апстрима. Обновление руками:
+There are no auto-updates on purpose: Sparkle only activates when `SU_FEED_URL` is set, and
+local builds don't set it — otherwise the fork would get overwritten by the upstream binary.
+Update by hand:
 
 ```sh
 git pull && make install
@@ -39,129 +40,133 @@ git pull && make install
 
 ---
 
-## Подключение второй учётки
+## Connecting the second account
 
-Страница авторизации Claude выдаёт доступ к той учётке, под которой **уже залогинен браузер
-по умолчанию**. Поэтому кнопка «Sign In…» для второго аккаунта почти наверняка подключит
-первый повторно.
+Claude's authorization page grants access to whichever account **your default browser is already
+signed in to**. So pressing "Sign In…" for the second account will almost certainly connect the
+first one again.
 
-Правильный порядок:
+The right order:
 
-1. Открой **Settings** из любого поповера — там разделы «Account 1» и «Account 2».
-2. У нужного нажми **Copy Sign-In Link**.
-3. Открой **приватное окно** браузера (или другой профиль), вставь ссылку, авторизуйся.
-4. Код из браузера вставь в поповер соответствующей иконки.
+1. Open **Settings** from either popover — it has "Account 1" and "Account 2" sections.
+2. For the account you need, press **Copy Sign-In Link**.
+3. Open a **private browser window** (or another profile), paste the link, sign in.
+4. Paste the code from the browser into the popover of the matching icon.
 
-Разово: дальше живёт refresh-токен.
+One-time only: a refresh token takes over from there.
 
 ---
 
-## Что где лежит
+## What lives where
 
 ```
 ~/.config/claude-usage-bar/
-├── accounts/1/credentials.json   # токены первой учётки (0600)
-├── accounts/1/history.json       # история для графика, 30 дней
+├── accounts/1/credentials.json   # first account's tokens (0600)
+├── accounts/1/history.json       # 30 days of usage history
 ├── accounts/2/credentials.json
 └── accounts/2/history.json
 ```
 
-`1` и `2` — стабильные слоты, они не меняются при перелогине под другим адресом.
+`1` and `2` are stable slots — they don't change when you re-sign-in with a different address.
 
-Если раньше стояла одноаккаунтная версия, её `credentials.json`, `token` и `history.json` из корня
-`~/.config/claude-usage-bar/` **переезжают в `accounts/1/` автоматически** при первом запуске.
-Миграция идемпотентна и никогда не затирает уже существующий файл, повторный вход не требуется.
-
----
-
-## Отличия от апстрима
-
-**Две учётки сразу.** Две сцены `MenuBarExtra`, у каждой свой `UsageService` со своим каталогом
-токенов. Это оказалось дёшево, потому что апстримный `UsageService` уже принимает
-`StoredCredentialsStore` через `init`.
-
-**Починен эндпоинт профиля.** Апстримный `/api/oauth/userinfo` отдаёт **404** — эндпоинта больше
-нет. Живой адрес `/api/oauth/profile`, email лежит в `account.email`. Апстрим этого не замечает,
-потому что берёт email не из API, а из `~/.claude.json` — конфига Claude Code; для двух учёток
-это дало бы обеим один и тот же адрес. Фолбэк отключён, email всегда резолвится с сервера.
-Похоже, это же и есть причина открытого в апстриме бага
-[#38](https://github.com/Blimp-Labs/claude-usage-bar/issues/38).
-
-**Своя история у каждой учётки.** В апстриме путь к `history.json` был зашит в статическую
-переменную, из-за чего график смешал бы данные обеих. Теперь путь инжектится.
-
-**Уведомления пер-аккаунтные.** Пороги общие на обе учётки, но состояние «порог уже пересекали»
-и идентификатор баннера (`usage-<id>-<окно>`) теперь свои у каждой — иначе второе уведомление
-затирало бы первое. В заголовок баннера добавлен адрес учётки.
-
-**Адрес в поповере.** Под заголовком «Claude Usage» показывается email — иначе две одинаковые
-иконки не различить.
-
-**Кольцевая иконка.** Вместо полосок `5h`/`7d` — три концентрических кольца в стиле Apple Watch
-Activity: снаружи внутрь Fable (недельный модельный лимит), 7-day, 5-hour. Рисуется только
-израсходованная доля, без фоновой подложки. Ширина элемента 18pt против 67 у апстрима;
-на оба аккаунта — 36pt вместо 134.
-
-**Поповер-легенда.** Цветная увеличенная копия колец (Fable оранжевый, 7-day синий, 5-hour
-зелёный), у каждого лимита процент и живое время до сброса. Убраны прогрессбары, per-model
-секция, график истории, Refresh и Check for Updates — остались Sign in, Settings и Quit
-(история продолжает записываться, Sparkle проверяет обновления сам).
-
-**Интервал опроса общий.** Меняется одним пикером в настройках, применяется сразу к обеим учёткам.
+If a single-account version was installed before, its `credentials.json`, `token` and
+`history.json` from the root of `~/.config/claude-usage-bar/` **move into `accounts/1/`
+automatically** on first launch. The migration is idempotent, never overwrites an existing file,
+and no re-login is needed.
 
 ---
 
-## Известные ограничения
+## Differences from upstream
 
-**Иконки визуально неотличимы.** Это осознанный выбор ради компактности. Какая где — понятно по
-клику (в поповере адрес) или по позиции: macOS запоминает порядок элементов, их можно перетащить
-с зажатым Cmd. Вернуть логотип просто — функция `drawClaudeLogo` и ресурс `claude-logo.png`
-намеренно оставлены в `MenuBarIconRenderer.swift` неиспользуемыми. Различитель учёток можно
-сделать буквой, выведя её из домена почты (`gmail.com` → `G`, `icloud.com` → `I`) —
-`accountEmail` для этого уже есть в `UsageService`.
+**Two accounts at once.** Two `MenuBarExtra` scenes, each with its own `UsageService` and its own
+token directory. This turned out cheap because upstream's `UsageService` already accepts a
+`StoredCredentialsStore` via `init`.
 
-**Почти нулевая дуга не видна.** Кольца рисуют только израсходованное, поэтому 1–3% на
-внутреннем кольце — доля пикселя, а 0% неотличим от «нет данных». Точные проценты — в поповере.
+**Profile endpoint fixed.** Upstream's `/api/oauth/userinfo` returns **404** — the endpoint is
+gone. The live one is `/api/oauth/profile`, with the email in `account.email`. Upstream doesn't
+notice because it reads the email not from the API but from `~/.claude.json` — Claude Code's
+config; with two accounts that would give both the same address. The fallback is disabled and
+the email is always resolved from the server. This also appears to be the cause of upstream's
+open bug [#38](https://github.com/Blimp-Labs/claude-usage-bar/issues/38).
 
-**Тесты не запускаются локально.** `swift test` требует `XCTest` из полного Xcode; с одними
-Command Line Tools падает на `no such module 'XCTest'`. Это ограничение окружения, а не правок —
-таргет приложения собирается без предупреждений.
+**Per-account history.** Upstream hardcoded the `history.json` path in a static variable, so the
+chart would have mixed both accounts' data. The path is now injected.
 
-**Число учёток фиксировано — две.** Слоты заданы статически в `Account.swift`
-(`Account.first`, `Account.second`). Для третьей достаточно добавить элемент в `Account.all`,
-ещё одну сцену `MenuBarExtra` и пару `UsageService`/`UsageHistoryService`.
+**Per-account notifications.** Thresholds are shared between the accounts, but the
+"threshold already crossed" state and the banner identifier (`usage-<id>-<window>`) are now
+per-account — otherwise the second notification would replace the first. The account's email
+was added to the banner title.
 
-**Подпись ad-hoc.** Сборка подписывается локально, без Developer ID и нотаризации. Собранная
-у себя копия карантина не получает и запускается сразу; скачанный откуда-то `.app` потребовал бы
-right-click → Open.
+**Email in the popover.** The account email is shown under the "Claude Usage" header — otherwise
+two identical icons can't be told apart.
+
+**Ring icon.** Instead of the `5h`/`7d` bars — three concentric rings, Apple Watch Activity
+style: outside in, Fable (the weekly per-model limit), 7-day, 5-hour. Only the spent share is
+drawn, with no background track. The item is 18pt wide versus upstream's 67; both accounts
+together take 36pt instead of 134.
+
+**Legend popover.** A colored, magnified copy of the rings (Fable orange, 7-day blue, 5-hour
+green), each limit with its percentage and a live time-to-reset. Removed: progress bars, the
+per-model section, the history chart, Refresh and Check for Updates — Sign in, Settings and Quit
+remain (history keeps recording; Sparkle still checks for updates on its own).
+
+**Shared polling interval.** Changed with a single picker in Settings, applied to both accounts
+at once.
 
 ---
 
-## Карта изменённых файлов
+## Known limitations
 
-| Файл | Что сделано |
+**The icons look identical.** A deliberate choice for compactness. Which is which is clear from a
+click (the popover shows the email) or from position: macOS remembers item order, and items can
+be dragged with Cmd held. Bringing the logo back is easy — the `drawClaudeLogo` function and the
+`claude-logo.png` resource are intentionally left unused in `MenuBarIconRenderer.swift`. An
+account marker could be a letter derived from the email domain (`gmail.com` → `G`,
+`icloud.com` → `I`) — `accountEmail` is already there in `UsageService`.
+
+**A near-zero arc is invisible.** The rings draw only the spent share, so 1–3% on the inner ring
+is a fraction of a pixel, and 0% is indistinguishable from "no data". Exact percentages live in
+the popover.
+
+**Tests don't run locally.** `swift test` needs `XCTest` from full Xcode; with Command Line
+Tools alone it fails with `no such module 'XCTest'`. This is an environment limitation, not one
+of the changes — the app target builds without warnings.
+
+**The account count is fixed at two.** Slots are declared statically in `Account.swift`
+(`Account.first`, `Account.second`). A third would take one more entry in `Account.all`, one
+more `MenuBarExtra` scene and a `UsageService`/`UsageHistoryService` pair.
+
+**Ad-hoc signing.** Builds are signed locally, with no Developer ID or notarization. A copy you
+build yourself gets no quarantine flag and launches right away; an `.app` downloaded from
+somewhere would need right-click → Open.
+
+---
+
+## Map of changed files
+
+| File | What was done |
 |---|---|
-| `Sources/ClaudeUsageBar/Account.swift` | **новый** — модель слота, пути на диске, миграция |
-| `Sources/ClaudeUsageBar/ClaudeUsageBarApp.swift` | две сцены `MenuBarExtra`, сборка сервисов |
-| `Sources/ClaudeUsageBar/UsageService.swift` | привязка к учётке, фикс `/profile`, копирование ссылки OAuth |
-| `Sources/ClaudeUsageBar/UsageHistoryService.swift` | путь к истории через `init` |
-| `Sources/ClaudeUsageBar/NotificationService.swift` | состояние и идентификаторы пер-аккаунтные |
-| `Sources/ClaudeUsageBar/MenuBarIconRenderer.swift` | убраны логотип и индекс |
-| `Sources/ClaudeUsageBar/PopoverView.swift` | адрес учётки в заголовке |
-| `Sources/ClaudeUsageBar/SettingsView.swift` | раздел на каждую учётку, вход и выход |
-| `scripts/build.sh` | сборка без Xcode через `AppIcon.icns` |
+| `Sources/ClaudeUsageBar/Account.swift` | **new** — slot model, on-disk paths, migration |
+| `Sources/ClaudeUsageBar/ClaudeUsageBarApp.swift` | two `MenuBarExtra` scenes, service wiring |
+| `Sources/ClaudeUsageBar/UsageService.swift` | account binding, `/profile` fix, OAuth link copying, `pctFable` |
+| `Sources/ClaudeUsageBar/UsageHistoryService.swift` | history path via `init` |
+| `Sources/ClaudeUsageBar/NotificationService.swift` | per-account state and identifiers |
+| `Sources/ClaudeUsageBar/MenuBarIconRenderer.swift` | concentric-ring rendering, colored popover sample |
+| `Sources/ClaudeUsageBar/PopoverView.swift` | legend popover with reset times |
+| `Sources/ClaudeUsageBar/SettingsView.swift` | a section per account, sign-in and sign-out |
+| `scripts/build.sh` | Xcode-free build via `AppIcon.icns` |
 
 ---
 
-## Что можно отдать в апстрим
+## What could go upstream
 
-Фикс `/api/oauth/userinfo` → `/api/oauth/profile` полезен сам по себе, отдельно от
-многоаккаунтности: он чинит баг [#38](https://github.com/Blimp-Labs/claude-usage-bar/issues/38).
-Фолбэк на `~/.claude.json` при этом можно оставить как запасной путь.
+The `/api/oauth/userinfo` → `/api/oauth/profile` fix is useful on its own, independent of
+multi-account: it fixes bug [#38](https://github.com/Blimp-Labs/claude-usage-bar/issues/38).
+The `~/.claude.json` fallback could stay as a backup path there.
 
-Фолбэк `actool` в `build.sh` тоже самодостаточен — он снимает требование полного Xcode
-для сборки из исходников.
+The `actool` fallback in `build.sh` is self-contained too — it removes the full-Xcode
+requirement for building from source.
 
-Многоаккаунтность целиком закрывает открытый
-[#37](https://github.com/Blimp-Labs/claude-usage-bar/issues/37), но потребует обсуждения UI:
-апстрим может предпочесть переключатель учёток вместо двух элементов в строке меню.
+Multi-account as a whole closes the open
+[#37](https://github.com/Blimp-Labs/claude-usage-bar/issues/37), but would need a UI discussion:
+upstream may prefer an account switcher over two menu bar items.
